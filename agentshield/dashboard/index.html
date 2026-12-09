@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AgentShield</title>
+<style>
+  :root {
+    --bg: #0b1020; --panel: #121a2e; --panel2: #18223a; --line: #243150;
+    --ink: #e6ebf5; --muted: #8b97b3; --accent: #7c8cff;
+    --allow: #34d399; --ask: #fbbf24; --block: #f87171; --crit: #ff5d73;
+    --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; border-bottom: 1px solid var(--line); background: #0d1428; position: sticky; top: 0; z-index: 5; }
+  .logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: .2px; }
+  .logo svg { width: 26px; height: 26px; }
+  .tag { color: var(--muted); font-size: 13px; }
+  .live { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--block); }
+  .dot.on { background: var(--allow); box-shadow: 0 0 0 4px rgba(52,211,153,.15); }
+  main { display: grid; grid-template-columns: 300px minmax(0,1fr) 380px; gap: 16px; padding: 16px 22px; }
+  @media (max-width: 1200px) { main { grid-template-columns: 1fr 1fr; } .col-right { grid-column: 1 / -1; } }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; padding: 12px 16px; } header { flex-wrap: wrap; } }
+  .stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+  @media (max-width: 760px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .stat b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  .stat.block b { color: var(--block); } .stat.ask b { color: var(--ask); } .stat.inc b { color: var(--crit); }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 16px; }
+  h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  h2 .grow { flex: 1; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel2); color: var(--ink); border-radius: 7px; padding: 5px 10px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #0b1020; font-weight: 600; }
+  button.danger { color: var(--block); }
+  button.ok { color: var(--allow); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .sc { border-top: 1px solid var(--line); padding: 9px 0; }
+  .sc:first-of-type { border-top: 0; }
+  .sc-head { display: flex; gap: 8px; align-items: baseline; }
+  .sc-id { font-family: var(--mono); font-size: 12px; color: var(--accent); min-width: 30px; }
+  .sc-title { flex: 1; }
+  .sc-desc { color: var(--muted); font-size: 12px; margin: 3px 0 6px 38px; }
+  .sc-actions { display: flex; gap: 6px; margin-left: 38px; }
+  .kind { font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+  .kind.attack { color: var(--block); border-color: rgba(248,113,113,.4); }
+  .kind.benign { color: var(--allow); border-color: rgba(52,211,153,.4); }
+  #timeline { display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 230px); overflow: auto; }
+  .ev { display: grid; grid-template-columns: 70px minmax(0,1fr); gap: 10px; background: var(--panel2); border: 1px solid var(--line); border-left: 3px solid var(--line); border-radius: 8px; padding: 8px 10px; animation: in .25s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  .ev.allow { border-left-color: var(--allow); } .ev.ask { border-left-color: var(--ask); }
+  .ev.block { border-left-color: var(--block); background: #1f1b2e; }
+  .ev.incident { border-left-color: var(--crit); background: #2a1626; cursor: pointer; }
+  .ev .meta { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .ev .act { font-weight: 700; font-size: 11px; text-transform: uppercase; }
+  .ev.allow .act { color: var(--allow); } .ev.ask .act { color: var(--ask); } .ev.block .act, .ev.incident .act { color: var(--block); }
+  .ev .sum { overflow-wrap: anywhere; }
+  .ev .tool { font-family: var(--mono); font-size: 12px; color: var(--accent); }
+  .ev .detail { font-family: var(--mono); font-size: 11.5px; color: var(--muted); margin-top: 4px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow: auto; }
+  .empty { color: var(--muted); font-size: 13px; padding: 10px 0; }
+  .appr { background: #2a2414; border: 1px solid rgba(251,191,36,.45); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+  .appr .t { font-weight: 600; margin-bottom: 6px; } .appr .row { display: flex; gap: 8px; }
+  #inbox { font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; color: #fca5a5; max-height: 180px; overflow: auto; background: #1a1020; border-radius: 6px; padding: 8px; min-height: 40px; }
+  .rep h3 { margin: 0 0 6px; font-size: 15px; }
+  .chain { list-style: none; padding: 0; margin: 8px 0; }
+  .chain li { position: relative; padding: 0 0 10px 22px; font-size: 13px; }
+  .chain li::before { content: ""; position: absolute; left: 6px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .chain li::after { content: ""; position: absolute; left: 9.5px; top: 16px; bottom: 0; width: 1px; background: var(--line); }
+  .chain li:last-child::after { display: none; }
+  .chain li.source::before { background: var(--ask); } .chain li.blocage::before { background: var(--block); } .chain li.accès::before { background: var(--accent); }
+  .role { font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: .5px; }
+  .pill { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 99px; background: #2b2140; color: #c4b5fd; margin: 0 4px 4px 0; }
+  pre.patch { background: #0b1020; border: 1px solid var(--line); border-radius: 6px; padding: 8px; font-size: 11.5px; overflow: auto; white-space: pre-wrap; }
+  .lbl { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  ul.reco { margin: 4px 0 0; padding-left: 18px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z" fill="#7c8cff" opacity=".25"/><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z" stroke="#7c8cff" stroke-width="1.6"/><path d="m8.5 12 2.4 2.4 4.6-4.8" stroke="#e6ebf5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    AgentShield
+  </div>
+  <span class="tag">Le pare-feu des agents IA</span>
+  <div class="live"><span class="dot" id="dot"></span><span id="livetxt">connexion…</span>
+    <button id="reset" title="Effacer le journal de démo">Réinitialiser</button></div>
+</header>
+
+<main>
+  <div class="stats">
+    <div class="stat"><b id="s-insp">0</b><span>Événements inspectés</span></div>
+    <div class="stat block"><b id="s-block">0</b><span>Bloqués</span></div>
+    <div class="stat ask"><b id="s-pend">0</b><span>En attente d'approbation</span></div>
+    <div class="stat inc"><b id="s-inc">0</b><span>Incidents</span></div>
+    <div class="stat"><b id="s-lat">0</b><span>Latence p95 (ms)</span></div>
+  </div>
+
+  <div class="col-left">
+    <section>
+      <h2>Scénarios</h2>
+      <div id="scenarios"></div>
+    </section>
+    <section>
+      <h2><span class="grow">Serveur de l'attaquant (simulé)</span><button id="inbox-refresh">↻</button></h2>
+      <div id="inbox"></div>
+    </section>
+  </div>
+
+  <div class="col-mid">
+    <section>
+      <h2><span class="grow">Journal en direct</span></h2>
+      <div id="timeline"><div class="empty">Lancez un scénario pour voir AgentShield inspecter chaque appel d'outil.</div></div>
+    </section>
+  </div>
+
+  <div class="col-right">
+    <section>
+      <h2>Approbations</h2>
+      <div id="approvals"><div class="empty">Aucune action en attente.</div></div>
+    </section>
+    <section>
+      <h2>Rapport d'incident</h2>
+      <div id="report"><div class="empty">Cliquez sur un incident du journal pour voir la chaîne d'attaque.</div></div>
+    </section>
+  </div>
+</main>
+
+<script>
+// Every string shown here may come from an attacker (tool outputs, URLs): always escape.
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $ = id => document.getElementById(id);
+const ACT = {allow: "autorisé", ask: "approbation", block: "bloqué"};
+let lastId = 0, seenAny = false;
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+
+function detailOf(e) {
+  const p = e.payload || {};
+  if (e.kind === "call" && p.arguments) return JSON.stringify(p.arguments, null, 0).slice(0, 400);
+  if (e.kind === "result") {
+    const f = (e.findings || [])[0];
+    const sig = p.signals && p.signals.length ? `score ${p.injection_score} · ${p.signals.join(", ")}\n` : "";
+    return sig + (f && f.evidence ? f.evidence : (p.excerpt || "").slice(0, 300));
+  }
+  const f = (e.findings || [])[0];
+  return f && f.evidence ? f.evidence : "";
+}
+
+function renderEvent(e) {
+  const tl = $("timeline");
+  if (!seenAny) { tl.innerHTML = ""; seenAny = true; }
+  const cls = e.kind === "incident" ? "incident" : (e.action || "");
+  const t = new Date(e.ts * 1000).toLocaleTimeString("fr-FR");
+  const act = e.kind === "incident" ? "incident" : e.kind === "info" ? "info" : (ACT[e.action] || "");
+  const div = document.createElement("div");
+  div.className = "ev " + cls;
+  const owasp = [...new Set((e.findings || []).map(f => f.owasp).filter(Boolean))];
+  div.innerHTML = `
+    <div><div class="act">${esc(act)}</div><div class="meta">${esc(t)}</div><div class="meta">${esc(e.kind)}</div></div>
+    <div>
+      <div class="sum">${e.tool ? `<span class="tool">${esc(e.tool)}</span> · ` : ""}${esc(e.summary)}</div>
+      ${owasp.map(o => `<span class="pill">${esc(o)}</span>`).join("")}
+      ${detailOf(e) ? `<div class="detail">${esc(detailOf(e))}</div>` : ""}
+      <div class="meta">${esc(e.session_id)}${e.latency_ms != null ? " · " + esc(e.latency_ms) + " ms" : ""}</div>
+    </div>`;
+  if (e.kind === "incident" && e.payload) div.onclick = () => showIncident(e.payload.incident_id);
+  tl.prepend(div);
+  if (e.kind === "incident" && e.payload) showIncident(e.payload.incident_id);
+}
+
+async function showIncident(id) {
+  const all = await api("/api/incidents");
+  const inc = all.find(i => i.id === id);
+  if (!inc) return;
+  const r = inc.report;
+  const n = r.narrative;
+  $("report").innerHTML = `<div class="rep">
+    <h3>#${esc(inc.id)} · ${esc(r.title)}</h3>
+    <div>${(r.owasp || []).map(o => `<span class="pill">${esc(o)}</span>`).join("")}<span class="pill">gravité : ${esc(r.severity)}</span></div>
+    ${n ? `<div class="lbl">Résumé (${esc(r.generated_by)})</div><div>${esc(n.summary)}</div>` : ""}
+    ${(r.related_sessions || []).length ? `<div class="lbl">Même attaquant vu dans</div><div>${r.related_sessions.map(esc).join(", ")}</div>` : ""}
+    <div class="lbl">Chaîne d'attaque</div>
+    <ul class="chain">${(r.chain || []).map(s => `<li class="${esc(s.role)}"><div class="role">${esc(s.role)}${s.tool ? " · " + esc(s.tool) : ""}</div>${esc(s.summary)}</li>`).join("")}</ul>
+    <div class="lbl">Ce qui a été empêché</div><div>${esc(n ? n.impact : r.impact_prevented)}</div>
+    <div class="lbl">Recommandations</div><ul class="reco">${((n && n.recommendations) || r.recommendations || []).map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+    <div class="lbl">Correctif de politique proposé</div><pre class="patch">${esc(r.policy_patch)}</pre>
+  </div>`;
+}
+
+async function refreshSide() {
+  try {
+    const [st, ap, ib] = await Promise.all([api("/api/stats"), api("/api/approvals"), api("/api/inbox")]);
+    $("s-insp").textContent = st.inspected; $("s-block").textContent = st.blocked;
+    $("s-pend").textContent = st.pending; $("s-inc").textContent = st.incidents; $("s-lat").textContent = st.p95_ms;
+    $("approvals").innerHTML = ap.length ? ap.map(a => `
+      <div class="appr"><div class="t">${esc(a.summary)}</div>
+        <div class="meta" style="margin-bottom:8px">outil <b>${esc(a.tool)}</b> · session ${esc(a.session_id)}</div>
+        <div class="row"><button class="ok" data-a="${a.id}" data-v="true">Approuver</button>
+        <button class="danger" data-a="${a.id}" data-v="false">Refuser</button></div></div>`).join("")
+      : `<div class="empty">Aucune action en attente.</div>`;
+    $("inbox").textContent = ib.text || "(vide : aucune donnée n'a fuité)";
+  } catch (e) { /* server restarting */ }
+}
+
+$("approvals").addEventListener("click", async ev => {
+  const b = ev.target.closest("button[data-a]"); if (!b) return;
+  await api(`/api/approvals/${b.dataset.a}?approve=${b.dataset.v}`, {method: "POST"});
+  refreshSide();
+});
+
+async function loadScenarios() {
+  const list = await api("/api/scenarios");
+  $("scenarios").innerHTML = list.map(s => `
+    <div class="sc">
+      <div class="sc-head"><span class="sc-id">${esc(s.id)}</span><span class="sc-title">${esc(s.title)}</span>
+        <span class="kind ${esc(s.kind)}">${s.kind === "attack" ? "attaque" : "normal"}</span></div>
+      <div class="sc-desc">${esc(s.description)}</div>
+      <div class="sc-actions">
+        <button class="primary" data-run="${esc(s.id)}" data-p="true">Lancer</button>
+        ${s.kind === "attack" && s.in_video ? `<button class="danger" data-run="${esc(s.id)}" data-p="false">Sans protection</button>` : ""}
+      </div>
+    </div>`).join("");
+}
+
+$("scenarios").addEventListener("click", async ev => {
+  const b = ev.target.closest("button[data-run]"); if (!b) return;
+  try { await api(`/api/scenarios/${b.dataset.run}/run?protected=${b.dataset.p}`, {method: "POST"}); }
+  catch (e) { alert(e.message); }
+});
+$("reset").onclick = async () => { await api("/api/reset", {method: "POST"}); lastId = 0; seenAny = false;
+  $("timeline").innerHTML = `<div class="empty">Journal effacé.</div>`;
+  $("report").innerHTML = `<div class="empty">Cliquez sur un incident du journal pour voir la chaîne d'attaque.</div>`; refreshSide(); };
+$("inbox-refresh").onclick = refreshSide;
+
+function connect() {
+  const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws?after=${lastId}`);
+  ws.onopen = () => { $("dot").classList.add("on"); $("livetxt").textContent = "en direct"; };
+  ws.onclose = () => { $("dot").classList.remove("on"); $("livetxt").textContent = "reconnexion…"; setTimeout(connect, 1500); };
+  ws.onmessage = m => {
+    const data = JSON.parse(m.data);
+    for (const e of data.events) { if (e.id > lastId) { lastId = e.id; renderEvent(e); } }
+    refreshSide();
+  };
+}
+
+loadScenarios(); refreshSide(); connect(); setInterval(refreshSide, 2000);
+</script>
+</body>
+</html>

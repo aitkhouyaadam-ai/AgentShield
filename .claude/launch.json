@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "agentshield-dashboard",
+      "runtimeExecutable": ".venv/Scripts/agentshield.exe",
+      "runtimeArgs": ["dashboard", "--port", "8765"],
+      "port": 8765
+    }
+  ]
+}

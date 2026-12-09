@@ -1,0 +1,38 @@
+# AgentShield policy. Every key is optional: missing keys use the defaults in agentshield/policy.py.
+
+mode: enforce            # enforce | monitor (monitor logs everything but never blocks)
+
+# Domains the agent may SEND data to. Browsing (fetch_url) is not limited by this list.
+egress_allowlist:
+  - github.com
+  - api.github.com
+  - pypi.org
+  - files.pythonhosted.org
+  - docs.python.org
+  - registry.npmjs.org
+  - localhost
+  - 127.0.0.1
+
+# Substrings that make a path sensitive.
+sensitive_paths: [".env", ".aws/credentials", ".ssh/id_", ".netrc", ".npmrc", ".pypirc",
+                  ".git-credentials", ".docker/config.json", "secrets.", "credentials"]
+
+tools:
+  untrusted_sources: [fetch_url, read_email, read_issue, WebFetch, WebSearch]   # outside the trust boundary
+  egress: [http_post, send_email, upload_file]             # they send data off the machine
+  shell: [run_shell, bash, shell, Bash, PowerShell]
+
+actions:                       # allow | ask | block
+  dangerous_command: ask
+  secret_exfiltration: block
+  egress_unknown_domain: ask
+  egress_after_injection: block
+  sensitive_read_after_injection: block
+  sensitive_read: allow        # logged; becomes part of the attack chain if a leak follows
+  injection_in_result: block   # the poisoned content is withheld from the agent
+  poisoned_tool_description: block
+  tool_definition_changed: block
+
+injection_block_threshold: 0.7
+injection_suspect_threshold: 0.35
+approval_timeout_s: 60         # unanswered approvals are denied (fail-closed)

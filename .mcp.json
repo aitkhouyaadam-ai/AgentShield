@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "agentshield-lab": {
+      "command": "${CLAUDE_PROJECT_DIR:-.}/.venv/Scripts/agentshield.exe",
+      "args": [
+        "--db", "${CLAUDE_PROJECT_DIR:-.}/agentshield.db",
+        "--policy", "${CLAUDE_PROJECT_DIR:-.}/agentshield.yaml",
+        "proxy", "--",
+        "${CLAUDE_PROJECT_DIR:-.}/.venv/Scripts/python.exe", "-m", "agentshield.lab.demo_server", "--poisoned"
+      ],
+      "env": {
+        "AGENTSHIELD_LAB": "${CLAUDE_PROJECT_DIR:-.}/lab-data"
+      }
+    }
+  }
+}
