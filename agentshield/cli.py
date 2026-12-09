@@ -1,4 +1,4 @@
-"""Command line: agentshield {proxy, dashboard, eval, lab-server}."""
+"""Command line: agentshield {install, uninstall, proxy, dashboard, eval, lab-server}."""
 from __future__ import annotations
 
 import argparse
@@ -26,7 +26,22 @@ def main(argv: list[str] | None = None) -> None:
     e.add_argument("--markdown", action="store_true")
     lab = sub.add_parser("lab-server", help="serveur MCP du lab (outils simulés)")
     lab.add_argument("--poisoned", action="store_true")
+    for name, text in [("install", "protéger Claude Code : ajoute les hooks AgentShield à ses réglages"),
+                       ("uninstall", "retirer les hooks AgentShield des réglages de Claude Code")]:
+        p = sub.add_parser(name, help=text)
+        p.add_argument("--project", action="store_true",
+                       help="modifier ./.claude/settings.json (ce projet seulement) au lieu des réglages de l'utilisateur")
+        p.add_argument("--dry-run", action="store_true", help="afficher le résultat sans rien écrire")
     args = ap.parse_args(argv)
+
+    if args.cmd in ("install", "uninstall"):
+        from pathlib import Path
+
+        from . import install as inst
+
+        target = Path.cwd() / ".claude" / "settings.json" if args.project else None
+        print(inst.install(target, args.dry_run) if args.cmd == "install" else inst.uninstall(target, args.dry_run))
+        return
 
     if args.cmd == "proxy":
         if not upstream:

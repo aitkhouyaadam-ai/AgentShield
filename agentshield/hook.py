@@ -30,10 +30,21 @@ def _project_dir() -> Path:
     return Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd())
 
 
-def _shield() -> Shield:
+def _shield(global_mode: bool = False) -> Shield:
+    """Project mode: journal and policy in the project. Global mode (`--global`, set by `agentshield install`):
+    one journal in ~/.agentshield, and the project's agentshield.yaml if it has one, else ~/.agentshield's."""
     base = _project_dir()
-    db = os.environ.get("AGENTSHIELD_DB") or str(base / "agentshield.db")
-    policy = os.environ.get("AGENTSHIELD_POLICY") or str(base / "agentshield.yaml")
+    if global_mode:
+        from .install import agentshield_home
+
+        home = agentshield_home()
+        home.mkdir(parents=True, exist_ok=True)
+        db_default = home / "agentshield.db"
+        policy_default = base / "agentshield.yaml" if (base / "agentshield.yaml").exists() else home / "agentshield.yaml"
+    else:
+        db_default, policy_default = base / "agentshield.db", base / "agentshield.yaml"
+    db = os.environ.get("AGENTSHIELD_DB") or str(db_default)
+    policy = os.environ.get("AGENTSHIELD_POLICY") or str(policy_default)
     return Shield(policy=Policy.load(policy), store=Store(db), persist_state=True)
 
 
@@ -103,7 +114,7 @@ def main() -> None:
         sys.exit(1)
     name = event.get("hook_event_name")
     try:
-        shield = _shield()
+        shield = _shield(global_mode="--global" in sys.argv[1:])
         out = pre_tool_use(event, shield) if name == "PreToolUse" else \
             post_tool_use(event, shield) if name == "PostToolUse" else None
     except Exception as e:  # never fail open on a call we could not inspect: hand it to the human

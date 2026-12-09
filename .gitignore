@@ -8,3 +8,5 @@ lab-data/
 .pytest_cache/
 .env
 docs/*.pdf
+dist/
+build/

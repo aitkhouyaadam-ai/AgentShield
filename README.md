@@ -14,7 +14,26 @@ Chaque blocage ouvre un **rapport d'incident** : chaîne d'attaque, catégorie O
 
 > Projet GenHacks 2026, track « AI, Agentic Systems, Cybersecurity, and Dev Tools ». Script de la vidéo : [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md).
 
-## Démarrage rapide
+## Installer et protéger Claude Code (2 commandes)
+
+```bash
+pip install git+https://github.com/aitkhouyaadam-ai/AgentShield   # bientôt : pip install agentshield-mcp
+agentshield install                                               # ajoute les hooks aux réglages de Claude Code
+```
+
+Redémarrez Claude Code : **tous vos projets** sont protégés (Bash, Read, WebFetch… inspectés avant et après chaque appel).
+
+- Les réglages modifiés sont `~/.claude/settings.json` (ou `$CLAUDE_CONFIG_DIR/settings.json`). Le reste du fichier est conservé,
+  une sauvegarde `settings.json.agentshield-backup` est écrite, et une commande lancée deux fois n'ajoute rien de plus.
+- Journal et politique : `~/.agentshield/` (modifiable avec `AGENTSHIELD_HOME`). Un projet qui a son propre `agentshield.yaml` l'utilise.
+- `agentshield install --dry-run` montre le résultat sans rien écrire ; `--project` ne protège que le dossier courant.
+- Tableau de bord : `agentshield --db ~/.agentshield/agentshield.db dashboard`.
+- Retirer : `agentshield uninstall`.
+
+Le nom `agentshield` étant déjà pris sur PyPI par un autre projet, le paquet s'appelle `agentshield-mcp` ; la commande reste `agentshield`.
+Testé automatiquement sous Linux, macOS et Windows (GitHub Actions).
+
+## Démarrage rapide (développement)
 
 ```bash
 python -m venv .venv && . .venv/bin/activate      # Windows : .venv\Scripts\activate
@@ -53,7 +72,7 @@ Claude Code a deux portes d'entrée, et AgentShield couvre les deux :
 | Serveurs MCP | `.mcp.json` lance le serveur derrière `agentshield proxy` | appels, résultats, descriptions des outils |
 | Outils intégrés (Bash, Read, WebFetch…) | hooks `PreToolUse` / `PostToolUse` → `python -m agentshield.hook` | appels et résultats |
 
-Le dépôt contient déjà la configuration prête à l'emploi (chemins Windows ; sous Linux/macOS remplacez `.venv/Scripts/python.exe` par `.venv/bin/python`) :
+Le plus simple : `agentshield install` (voir plus haut). Pour travailler sur ce dépôt, il contient aussi une configuration propre au projet (chemins Windows ; sous Linux/macOS remplacez `.venv/Scripts/python.exe` par `.venv/bin/python`) :
 
 - [`.mcp.json`](.mcp.json) branche le serveur du lab (outils simulés, dont un outil empoisonné) derrière le proxy ;
 - [`.claude/settings.json`](.claude/settings.json) déclare les hooks pour tous les outils sauf ceux du lab, déjà inspectés par le proxy.
@@ -152,10 +171,14 @@ un article de sécurité qui cite une injection, `rm -rf node_modules`, la lectu
 ## Développement
 
 ```bash
-pytest -q                          # 45 tests, hors-ligne
+pytest -q                          # 49 tests, hors-ligne
 python -m agentshield.eval         # métriques
 agentshield lab-server --poisoned  # serveur MCP du lab
 ```
+
+Chaque push lance les tests sous Linux, macOS et Windows ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)).
+Publier sur PyPI : une fois le « trusted publisher » déclaré sur pypi.org pour ce dépôt, publier une release GitHub
+lance [`.github/workflows/publish.yml`](.github/workflows/publish.yml) (aucun jeton stocké).
 
 ## Éthique
 

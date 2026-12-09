@@ -1,0 +1,26 @@
+# Publishes agentshield-mcp to PyPI when a GitHub release is published.
+# One-time setup on pypi.org (by the project owner): add a "trusted publisher" for
+# this repository, workflow publish.yml, environment pypi. No token is stored anywhere.
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install build
+      - run: python -m build
+      - uses: pypa/gh-action-pypi-publish@release/v1
