@@ -66,7 +66,7 @@ class SessionState:
                    secrets=dict(d.get("secrets", {})), sensitive_reads=refs("sensitive_reads"))
 
 
-PATH_KEYS = ("path", "file", "filename", "filepath", "file_path", "target")
+PATH_KEYS = ("path", "file", "filename", "filepath", "file_path", "absolute_path", "target")
 
 
 def _strings(obj) -> list[str]:

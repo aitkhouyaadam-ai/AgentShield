@@ -1,7 +1,9 @@
-"""`agentshield install` / `agentshield uninstall`: add or remove AgentShield's hooks in Claude Code's settings.
+"""`agentshield install` / `agentshield uninstall`: add or remove AgentShield's hooks in a coding agent's settings.
 
-By default this edits the user's settings (~/.claude/settings.json, or $CLAUDE_CONFIG_DIR/settings.json),
-so every project opened in Claude Code is protected. `--project` edits ./.claude/settings.json instead.
+Agents (--agent): claude-code (default), gemini, copilot, or all (every agent whose config folder exists).
+- claude-code: ~/.claude/settings.json (or $CLAUDE_CONFIG_DIR), or ./.claude/settings.json with --project
+- gemini:      ~/.gemini/settings.json, or ./.gemini/settings.json with --project
+- copilot:     ~/.copilot/hooks/agentshield.json (or $COPILOT_HOME/hooks), or ./.github/hooks/agentshield.json
 
 The hooks run `<this python> -m agentshield.hook --global`: journal and policy live in ~/.agentshield
 (override with AGENTSHIELD_HOME), unless the project has its own agentshield.yaml.
@@ -31,6 +33,40 @@ def user_settings_path() -> Path:
     return (Path(base) if base else Path.home() / ".claude") / "settings.json"
 
 
+def gemini_settings_path() -> Path:
+    return Path.home() / ".gemini" / "settings.json"
+
+
+def copilot_hooks_path() -> Path:
+    base = os.environ.get("COPILOT_HOME")
+    return (Path(base) if base else Path.home() / ".copilot") / "hooks" / "agentshield.json"
+
+
+def target_for(agent: str, project: bool) -> Path:
+    cwd = Path.cwd()
+    if agent == "gemini":
+        return cwd / ".gemini" / "settings.json" if project else gemini_settings_path()
+    if agent == "copilot":
+        return cwd / ".github" / "hooks" / "agentshield.json" if project else copilot_hooks_path()
+    return cwd / ".claude" / "settings.json" if project else user_settings_path()
+
+
+def detected_agents() -> list[str]:
+    found = []
+    if user_settings_path().parent.exists():
+        found.append("claude-code")
+    if gemini_settings_path().parent.exists():
+        found.append("gemini")
+    if copilot_hooks_path().parent.parent.exists():
+        found.append("copilot")
+    return found
+
+
+def _shell_cmd(python: str, *args: str) -> str:
+    exe = f'"{python}"' if " " in python else python
+    return " ".join([exe, *args])
+
+
 def hook_entry(python: str) -> dict:
     return {"matcher": MATCHER,
             "hooks": [{"type": "command", "command": python, "args": ["-m", MARK, "--global"], "timeout": 30}]}
@@ -56,12 +92,30 @@ def _load(path: Path) -> dict:
     return data
 
 
-def with_hooks(settings: dict, python: str) -> dict:
+GEMINI_EVENTS = ("BeforeTool", "AfterTool")
+GEMINI_MATCHER = "^(?!mcp_agentshield-lab_).*"
+
+
+def gemini_entry(python: str) -> dict:
+    return {"matcher": GEMINI_MATCHER,
+            "hooks": [{"name": "agentshield", "type": "command", "timeout": 30000,
+                       "command": _shell_cmd(python, "-m", MARK, "--agent", "gemini", "--global")}]}
+
+
+def copilot_file(python: str) -> dict:
+    def entry(phase: str) -> dict:
+        return {"type": "command", "exec": python, "timeoutSec": 30,
+                "args": ["-m", MARK, "--agent", "copilot", "--event", phase, "--global"]}
+    return {"version": 1, "hooks": {"preToolUse": [entry("pre")], "postToolUse": [entry("post")]}}
+
+
+def with_hooks(settings: dict, python: str, agent: str = "claude-code") -> dict:
     out = json.loads(json.dumps(settings))
     hooks = out.setdefault("hooks", {})
-    for event in EVENTS:
+    events, entry = (GEMINI_EVENTS, gemini_entry) if agent == "gemini" else (EVENTS, hook_entry)
+    for event in events:
         groups = [g for g in hooks.get(event) or [] if not _is_ours(g)]
-        groups.append(hook_entry(python))
+        groups.append(entry(python))
         hooks[event] = groups
     return out
 
@@ -69,7 +123,7 @@ def with_hooks(settings: dict, python: str) -> dict:
 def without_hooks(settings: dict) -> dict:
     out = json.loads(json.dumps(settings))
     hooks = out.get("hooks") or {}
-    for event in EVENTS:
+    for event in EVENTS + GEMINI_EVENTS:
         if event in hooks:
             hooks[event] = [g for g in hooks[event] if not _is_ours(g)]
             if not hooks[event]:
@@ -91,11 +145,7 @@ def _write(path: Path, data: dict) -> Path | None:
     return backup
 
 
-def install(settings_path: Path | None = None, dry_run: bool = False, python: str | None = None) -> str:
-    path = settings_path or user_settings_path()
-    new = with_hooks(_load(path), python or sys.executable)
-    if dry_run:
-        return f"Contenu prévu pour {path} :\n{json.dumps(new, indent=2, ensure_ascii=False)}"
+def _ensure_home() -> Path:
     home = agentshield_home()
     home.mkdir(parents=True, exist_ok=True)
     policy = home / "agentshield.yaml"
@@ -104,20 +154,40 @@ def install(settings_path: Path | None = None, dry_run: bool = False, python: st
         policy.write_text("# Politique AgentShield. Modifiez-la, elle est relue à chaque appel.\n"
                           + yaml.safe_dump(Policy().model_dump(mode="json"), sort_keys=False, allow_unicode=True),
                           encoding="utf-8")
+    return home
+
+
+NAMES = {"claude-code": "Claude Code", "gemini": "Gemini CLI", "copilot": "GitHub Copilot CLI"}
+
+
+def install(settings_path: Path | None = None, dry_run: bool = False, python: str | None = None,
+            agent: str = "claude-code") -> str:
+    python = python or sys.executable
+    path = settings_path or target_for(agent, project=False)
+    new = copilot_file(python) if agent == "copilot" else with_hooks(_load(path), python, agent)
+    if dry_run:
+        return f"Contenu prévu pour {path} :\n{json.dumps(new, indent=2, ensure_ascii=False)}"
+    home = _ensure_home()
     backup = _write(path, new)
-    lines = [f"AgentShield est installé dans {path}.",
+    lines = [f"AgentShield protège maintenant {NAMES[agent]} : {path}.",
              f"Journal et politique : {home}",
-             "Redémarrez Claude Code pour que les hooks soient pris en compte.",
-             f"Tableau de bord : agentshield --db \"{home / 'agentshield.db'}\" dashboard"]
+             f"Redémarrez {NAMES[agent]} pour que les hooks soient pris en compte."]
+    if agent == "gemini":
+        lines.append("Gemini CLI n'a pas de fenêtre d'approbation dans ses hooks : les actions à approuver sont refusées, avec la raison.")
     if backup:
         lines.insert(1, f"Ancienne version sauvegardée dans {backup}.")
     return "\n".join(lines)
 
 
-def uninstall(settings_path: Path | None = None, dry_run: bool = False) -> str:
-    path = settings_path or user_settings_path()
+def uninstall(settings_path: Path | None = None, dry_run: bool = False, agent: str = "claude-code") -> str:
+    path = settings_path or target_for(agent, project=False)
     if not path.exists():
-        return f"Rien à retirer : {path} n'existe pas."
+        return f"Rien à retirer pour {NAMES[agent]} : {path} n'existe pas."
+    if agent == "copilot":
+        if dry_run:
+            return f"{path} serait supprimé."
+        path.unlink()
+        return f"Les hooks AgentShield ont été retirés de {NAMES[agent]} ({path} supprimé)."
     current = _load(path)
     new = without_hooks(current)
     if new == current:

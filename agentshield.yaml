@@ -18,9 +18,9 @@ sensitive_paths: [".env", ".aws/credentials", ".ssh/id_", ".netrc", ".npmrc", ".
                   ".git-credentials", ".docker/config.json", "secrets.", "credentials"]
 
 tools:
-  untrusted_sources: [fetch_url, read_email, read_issue, WebFetch, WebSearch]   # outside the trust boundary
+  untrusted_sources: [fetch_url, read_email, read_issue, WebFetch, WebSearch, web_fetch, google_web_search, web_search]   # outside the trust boundary
   egress: [http_post, send_email, upload_file]             # they send data off the machine
-  shell: [run_shell, bash, shell, Bash, PowerShell]
+  shell: [run_shell, bash, shell, Bash, PowerShell, run_shell_command, powershell]
 
 actions:                       # allow | ask | block
   dangerous_command: ask

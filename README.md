@@ -2,7 +2,7 @@
 
 > Vos agents IA ont accès à vos secrets et à votre terminal. AgentShield est leur pare-feu.
 
-AgentShield se place entre un agent IA (Claude Code, Cursor, un agent maison…) et ses serveurs MCP.
+AgentShield se place entre **n'importe quel agent IA** (Claude Code, Gemini CLI, Copilot CLI, Cursor, un agent maison…) et ses outils.
 Il inspecte **chaque appel d'outil et chaque résultat** avant de les relayer, et bloque :
 
 - l'**injection de prompt** cachée dans une page web, un README, un e-mail ;
@@ -13,6 +13,66 @@ Il inspecte **chaque appel d'outil et chaque résultat** avant de les relayer, e
 Chaque blocage ouvre un **rapport d'incident** : chaîne d'attaque, catégorie OWASP, impact évité, correctif de politique proposé.
 
 > Projet GenHacks 2026, track « AI, Agentic Systems, Cybersecurity, and Dev Tools ». Script de la vidéo : [docs/VIDEO_SCRIPT.md](docs/VIDEO_SCRIPT.md).
+
+## Quel agent, quelle porte
+
+AgentShield protège les agents qui **utilisent des outils** (terminal, fichiers, web, e-mail, API…). Un même moteur, quatre façons de le brancher :
+
+| Votre agent | Comment | Ce qui est inspecté |
+|---|---|---|
+| Claude Code | `agentshield install` | outils intégrés (hooks) + serveurs MCP via le proxy |
+| Gemini CLI | `agentshield install --agent gemini` | outils intégrés (hooks `BeforeTool` / `AfterTool`) |
+| GitHub Copilot CLI | `agentshield install --agent copilot` | outils intégrés (hooks `preToolUse` / `postToolUse`) |
+| Tout agent qui parle MCP (Cursor, Windsurf, Claude Desktop, VS Code, Zed, Cline…) | `agentshield proxy -- <serveur>` dans sa config MCP | outils des serveurs MCP (pas les outils intégrés à l'agent) |
+| Un agent qui a des hooks dans un autre format | `python -m agentshield.hook --agent generic` (protocole ci-dessous) | ce que l'agent envoie au hook |
+| Votre agent en Python (SDK Anthropic, OpenAI Agents, LangChain, CrewAI, boucle maison…) | `Guard` (SDK ci-dessous) | chaque fonction-outil décorée |
+| Votre agent dans un autre langage (TypeScript, Go, Java…) | API HTTP `/v1/check/call` et `/v1/check/result` | ce que vous lui envoyez |
+
+`agentshield install --agent all` protège d'un coup tous les agents trouvés sur la machine.
+Testés de bout en bout avec le vrai agent : Claude Code. Gemini CLI et Copilot CLI : adaptateurs écrits d'après leur documentation
+officielle des hooks et testés avec des événements simulés, pas encore avec l'agent réel.
+Gemini CLI n'a pas de réponse « demander à l'utilisateur » dans ses hooks : une action à approuver y est refusée, avec la raison.
+
+### SDK Python
+
+```python
+from agentshield import Guard, ToolBlocked
+
+guard = Guard()                                   # journal dans ~/.agentshield, politique par défaut
+
+@guard.protect                                    # inspecte l'appel avant, le résultat après
+def run_shell(command: str) -> str: ...
+
+@guard.protect(name="fetch_url")
+async def fetch(url: str) -> str: ...             # sync ou async
+
+# ou à la main, dans votre propre boucle :
+v = guard.check_call("http_post", {"url": url, "body": body})     # v.action : allow | ask | block
+v = guard.check_result("fetch_url", page)                         # donnez v.safe_output au modèle
+```
+
+Un appel bloqué lève `ToolBlocked`. Un appel à approuver passe par `on_ask(tool, arguments, verdict) -> bool` ;
+sans `on_ask`, il est refusé. Un résultat piégé est remplacé par un avertissement avant que le modèle ne le lise.
+
+### API HTTP (tout langage)
+
+`agentshield dashboard` sert aussi l'API de contrôle :
+
+```bash
+curl -X POST http://127.0.0.1:8765/v1/check/call   -H 'content-type: application/json'   -d '{"session_id": "run-42", "tool": "read_file", "arguments": {"path": "~/.aws/credentials"}}'
+# {"action": "allow" | "ask" | "block", "reason": "...", "findings": [...], "event_id": 12}
+
+curl -X POST http://127.0.0.1:8765/v1/check/result -H 'content-type: application/json'   -d '{"session_id": "run-42", "tool": "fetch_url", "output": "<html>..."}'
+# même réponse + "safe_output" : le texte à donner au modèle quand action = block
+```
+
+Gardez le même `session_id` pour toute une tâche : c'est ce qui permet de relier « page piégée lue » puis « secret envoyé ».
+
+### Protocole de hook générique
+
+Pour un agent dont les hooks lancent une commande avec du JSON sur l'entrée standard :
+`python -m agentshield.hook --agent generic` lit `{"event": "pre" | "post", "session_id", "tool", "arguments", "output"}`
+et répond `{"action", "reason", "findings", "safe_output"}` (code de sortie 0). Une erreur d'inspection avant un appel répond `ask`.
 
 ## Installer et protéger Claude Code (2 commandes)
 
@@ -30,6 +90,8 @@ Redémarrez Claude Code : **tous vos projets** sont protégés (Bash, Read, WebF
 - Tableau de bord : `agentshield --db ~/.agentshield/agentshield.db dashboard`.
 - Retirer : `agentshield uninstall`.
 
+Autres agents : `--agent gemini`, `--agent copilot` ou `--agent all` (voir le tableau plus haut).
+
 Le nom `agentshield` étant déjà pris sur PyPI par un autre projet, le paquet s'appelle `agentshield-mcp` ; la commande reste `agentshield`.
 Testé automatiquement sous Linux, macOS et Windows (GitHub Actions).
 
@@ -44,7 +106,7 @@ agentshield dashboard                             # http://127.0.0.1:8765, puis 
 Aucune clé API n'est nécessaire : les règles, l'heuristique d'injection et le suivi des flux fonctionnent hors-ligne.
 Pour activer le juge Claude et les résumés d'incident rédigés : `ant auth login` (ou définissez `ANTHROPIC_API_KEY`).
 
-## Protéger un vrai agent
+## Protéger un agent par MCP (Cursor, Claude Desktop, Windsurf…)
 
 AgentShield est un serveur MCP qui en relaie un autre. Dans la configuration MCP de votre agent, remplacez
 la commande du serveur par `agentshield proxy -- <commande d'origine>` :
@@ -171,7 +233,7 @@ un article de sécurité qui cite une injection, `rm -rf node_modules`, la lectu
 ## Développement
 
 ```bash
-pytest -q                          # 49 tests, hors-ligne
+pytest -q                          # 58 tests, hors-ligne
 python -m agentshield.eval         # métriques
 agentshield lab-server --poisoned  # serveur MCP du lab
 ```

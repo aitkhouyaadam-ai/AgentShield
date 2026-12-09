@@ -23,7 +23,7 @@ def test_install_keeps_existing_settings_and_is_idempotent(tmp_path):
     env = {"CLAUDE_CONFIG_DIR": str(cfg), "AGENTSHIELD_HOME": str(home)}
 
     out = run_cli(["install"], env)
-    assert "installé" in out
+    assert "AgentShield protège maintenant Claude Code" in out
     run_cli(["install"], env)  # twice: still one AgentShield entry per event
     s = json.loads((cfg / "settings.json").read_text())
     assert s["model"] == "opus"

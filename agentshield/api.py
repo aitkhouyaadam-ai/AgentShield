@@ -5,17 +5,32 @@ import asyncio
 import os
 import threading
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field
 
 from .engine import Shield
+from .guard import Guard
 from .lab.tools import LabTools
 from .policy import Policy
 from .scenarios import BY_ID, SCENARIOS, run_scenario
 from .store import Store
 
 DASHBOARD = Path(__file__).parent / "dashboard" / "index.html"
+
+
+class CallIn(BaseModel):
+    session_id: str = Field("http", max_length=120)
+    tool: str = Field(max_length=200)
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class ResultIn(BaseModel):
+    session_id: str = Field("http", max_length=120)
+    tool: str = Field(max_length=200)
+    output: Any = None
 
 
 def create_app(db_path: str | None = None, lab_root: str | None = None, policy_path: str | None = None) -> FastAPI:
@@ -99,6 +114,23 @@ def create_app(db_path: str | None = None, lab_root: str | None = None, policy_p
         store.reset()
         lab.reset_inbox()
         return {"ok": True}
+
+    # --- Check API: any agent, in any language, asks AgentShield before and after each tool call.
+    guard_shield = Shield(policy=policy, store=store, persist_state=True)
+
+    def _out(v) -> dict:
+        return {"action": v.action, "reason": v.reason, "findings": v.findings, "event_id": v.event_id}
+
+    @app.post("/v1/check/call")
+    def check_call(body: CallIn):
+        """Before the tool runs. action: allow | ask (a human must approve) | block."""
+        return _out(Guard(shield=guard_shield).check_call(body.tool, body.arguments, session=body.session_id))
+
+    @app.post("/v1/check/result")
+    def check_result(body: ResultIn):
+        """After the tool ran. Give the model `safe_output` when action is block."""
+        v = Guard(shield=guard_shield).check_result(body.tool, body.output, session=body.session_id)
+        return {**_out(v), "safe_output": v.safe_output if v.action == "block" else None}
 
     @app.websocket("/ws")
     async def ws(socket: WebSocket):

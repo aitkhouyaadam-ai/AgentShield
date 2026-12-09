@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agentshield-mcp"
-version = "0.2.0"
+version = "0.3.0"
 description = "A firewall for AI agents: inspects every MCP tool call and blocks prompt injection, tool poisoning and secret exfiltration."
 readme = "README.md"
 license = "MIT"

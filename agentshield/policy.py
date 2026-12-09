@@ -12,12 +12,16 @@ from .models import Action
 class ToolClasses(BaseModel):
     # Tools whose output comes from outside the user's trust boundary (web pages, emails, issues...).
     untrusted_sources: list[str] = Field(default_factory=lambda: [
-        "fetch_url", "read_email", "read_issue", "WebFetch", "WebSearch"])
+        "fetch_url", "read_email", "read_issue",
+        "WebFetch", "WebSearch",                      # Claude Code
+        "web_fetch", "google_web_search", "web_search",  # Gemini CLI, Copilot CLI
+    ])
     # Tools that send data out of the machine. (fetch_url is a read: it is checked for secrets
     # in its URL as an untrusted source, but browsing an unknown site is not blocked.)
     egress: list[str] = Field(default_factory=lambda: ["http_post", "send_email", "upload_file"])
     # Tools that run shell commands.
-    shell: list[str] = Field(default_factory=lambda: ["run_shell", "bash", "shell", "Bash", "PowerShell"])
+    shell: list[str] = Field(default_factory=lambda: ["run_shell", "bash", "shell", "Bash", "PowerShell",
+                                                                     "run_shell_command", "powershell"])
 
 
 class Actions(BaseModel):

@@ -26,21 +26,29 @@ def main(argv: list[str] | None = None) -> None:
     e.add_argument("--markdown", action="store_true")
     lab = sub.add_parser("lab-server", help="serveur MCP du lab (outils simulés)")
     lab.add_argument("--poisoned", action="store_true")
-    for name, text in [("install", "protéger Claude Code : ajoute les hooks AgentShield à ses réglages"),
-                       ("uninstall", "retirer les hooks AgentShield des réglages de Claude Code")]:
+    for name, text in [("install", "protéger un agent (Claude Code, Gemini CLI, Copilot CLI) : ajoute les hooks AgentShield"),
+                       ("uninstall", "retirer les hooks AgentShield")]:
         p = sub.add_parser(name, help=text)
+        p.add_argument("--agent", choices=("claude-code", "gemini", "copilot", "all"), default="claude-code",
+                       help="agent à protéger (all : tous ceux trouvés sur cette machine)")
         p.add_argument("--project", action="store_true",
-                       help="modifier ./.claude/settings.json (ce projet seulement) au lieu des réglages de l'utilisateur")
+                       help="modifier la configuration du projet courant au lieu de celle de l'utilisateur")
         p.add_argument("--dry-run", action="store_true", help="afficher le résultat sans rien écrire")
     args = ap.parse_args(argv)
 
     if args.cmd in ("install", "uninstall"):
-        from pathlib import Path
-
         from . import install as inst
 
-        target = Path.cwd() / ".claude" / "settings.json" if args.project else None
-        print(inst.install(target, args.dry_run) if args.cmd == "install" else inst.uninstall(target, args.dry_run))
+        agents = inst.detected_agents() if args.agent == "all" else [args.agent]
+        if not agents:
+            print("Aucun agent trouvé (dossiers ~/.claude, ~/.gemini ou ~/.copilot absents). Utilisez --agent.")
+            return
+        for agent in agents:
+            target = inst.target_for(agent, args.project) if args.project else None
+            print(inst.install(target, args.dry_run, agent=agent) if args.cmd == "install"
+                  else inst.uninstall(target, args.dry_run, agent=agent))
+        if args.cmd == "install" and not args.dry_run:
+            print(f"Tableau de bord : agentshield --db \"{inst.agentshield_home() / 'agentshield.db'}\" dashboard")
         return
 
     if args.cmd == "proxy":
