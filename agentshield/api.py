@@ -44,6 +44,10 @@ def create_app(db_path: str | None = None, lab_root: str | None = None, policy_p
     def index():
         return FileResponse(DASHBOARD)
 
+    @app.get("/i18n.js")
+    def i18n():
+        return FileResponse(DASHBOARD.parent / "i18n.js", media_type="text/javascript")
+
     @app.get("/api/events")
     def events(after: int = 0, limit: int = 500):
         return store.events(after_id=after, limit=limit)

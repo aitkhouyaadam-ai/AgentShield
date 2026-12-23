@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="/i18n.js"></script>
 <style>
   :root {
     --bg: #ffffff; --surface: #f5f6f8; --ink: #14161a; --muted: #646a73; --rule: #e3e5e8;
@@ -38,7 +39,7 @@
   .tally { margin: 0; color: var(--muted); font-variant-numeric: tabular-nums; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tally b { color: var(--ink); font-weight: 500; }
   .tally .n-block { color: var(--block); } .tally .n-ask { color: var(--ask); }
-  .status { display: flex; align-items: center; gap: 14px; color: var(--muted); white-space: nowrap; }
+  .status { margin-left: auto; display: flex; align-items: center; gap: 14px; color: var(--muted); white-space: nowrap; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 6px; }
   .dot.on { background: var(--allow); }
 
@@ -126,7 +127,7 @@
   @media (max-width: 720px) {
     .grid { grid-template-columns: 1fr; }
     .col + .col { border-left: 0; border-top: 1px solid var(--rule); }
-    .brand .sub { display: none; }
+    .brand .sub { display: none; } #livetxt { display: none; }
     .top { padding: 0 16px; } .col { padding: 16px; }
     .ev { grid-template-columns: 84px minmax(0, 1fr); } .ev .time { display: none; }
   }
@@ -140,7 +141,7 @@
     <span class="name">AgentShield</span><span class="sub">Pare-feu pour agents IA</span>
   </div>
   <p class="tally"><b id="s-insp">0</b> appels inspectés, <b class="n-block" id="s-block">0</b> bloqués, <b class="n-ask" id="s-pend">0</b> en attente, <b id="s-inc">0</b> incidents. Latence p95 <b id="s-lat">0</b> ms.</p>
-  <div class="status"><span><span class="dot" id="dot"></span><span id="livetxt">Connexion…</span></span>
+  <div class="status"><span data-lang-switch></span><span><span class="dot" id="dot"></span><span id="livetxt">Connexion…</span></span>
     <button class="link" id="reset">Effacer le journal</button></div>
 </header>
 
@@ -280,7 +281,7 @@ async function loadScenarios() {
 $("scenarios").addEventListener("click", async ev => {
   const b = ev.target.closest("button[data-run]"); if (!b) return;
   try { await api(`/api/scenarios/${b.dataset.run}/run?protected=${b.dataset.p}`, {method: "POST"}); }
-  catch (e) { alert(e.message); }
+  catch (e) { alert(asT(e.message)); }
 });
 $("reset").onclick = async () => {
   await api("/api/reset", {method: "POST"}); lastId = 0; seenAny = false;

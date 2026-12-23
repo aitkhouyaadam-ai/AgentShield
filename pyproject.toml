@@ -41,7 +41,7 @@ agentshield = "agentshield.cli:main"
 include = ["agentshield*"]
 
 [tool.setuptools.package-data]
-agentshield = ["dashboard/*.html"]
+agentshield = ["dashboard/*.html", "dashboard/*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -137,3 +137,20 @@ def test_http_check_api(tmp_path):
     assert r["action"] == "block"
     r = client.post("/v1/check/call", json={"tool": "read_file", "arguments": {"path": "src/app.ts"}}).json()
     assert r["action"] == "allow"
+
+
+def test_english_covers_engine_texts():
+    """Every fixed text the engine can show has an English version in dashboard/i18n.js."""
+    import json
+    from pathlib import Path
+
+    import agentshield
+    from agentshield.investigator import IMPACT, RECO
+    from agentshield.rules import DANGEROUS_COMMANDS
+    from agentshield.scenarios import CORE_SCENARIOS
+
+    js = (Path(agentshield.__file__).parent / "dashboard" / "i18n.js").read_text(encoding="utf-8")
+    texts = [t for s in CORE_SCENARIOS for t in (s.title, s.description)]
+    texts += list(IMPACT.values()) + list(RECO.values())
+    texts += [title for _, title, _ in DANGEROUS_COMMANDS if not title.startswith("git ")]
+    assert [t for t in texts if json.dumps(t, ensure_ascii=False) + ":" not in js] == []

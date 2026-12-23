@@ -233,7 +233,7 @@ un article de sécurité qui cite une injection, `rm -rf node_modules`, la lectu
 ## Développement
 
 ```bash
-pytest -q                          # 58 tests, hors-ligne
+pytest -q                          # 59 tests, hors-ligne
 python -m agentshield.eval         # métriques
 agentshield lab-server --poisoned  # serveur MCP du lab
 ```
