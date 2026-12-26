@@ -16,7 +16,7 @@ It inspects **every tool call and every result** before passing them on, and sto
 
 Every block opens an **incident report**: attack chain, OWASP category, impact avoided and a suggested policy fix.
 
-> GenHacks 2026 project, "AI, Agentic Systems, Cybersecurity, and Dev Tools" track.
+> GenHacks 2026 project, "AI, Agentic Systems, Cybersecurity, and Dev Tools" track. Demo video script: [docs/VIDEO_SCRIPT.en.md](docs/VIDEO_SCRIPT.en.md).
 
 The dashboard and the online demo have an FR/EN switch. Messages in the terminal and inside Claude Code are in French for now.
 
