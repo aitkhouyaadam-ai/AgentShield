@@ -7,6 +7,7 @@ Runs offline by default (rules + heuristics + taint) so numbers are reproducible
 from __future__ import annotations
 
 import argparse
+import sys
 import statistics
 import tempfile
 import time
@@ -79,6 +80,8 @@ def to_markdown(res: dict) -> str:
 
 
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # a redirected Windows console defaults to cp1252
     ap = argparse.ArgumentParser(description="AgentShield evaluation")
     ap.add_argument("--llm", action="store_true", help="enable the Claude judge (needs credentials)")
     ap.add_argument("--markdown", action="store_true", help="print a Markdown table")
